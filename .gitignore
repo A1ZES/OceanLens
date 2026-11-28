@@ -1,0 +1,4 @@
+.zig-cache/
+zig-out/
+# private project notes, never publish
+CONTEXT.md

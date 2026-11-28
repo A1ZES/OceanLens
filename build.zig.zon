@@ -1,0 +1,15 @@
+.{
+    .name = .oceanlens,
+    .version = "0.1.0",
+    .fingerprint = 0xa0daccd4022a0aa, // Changing this has security and trust implications.
+    .minimum_zig_version = "0.17.1",
+    .dependencies = .{},
+    .paths = .{
+        "build.zig",
+        "build.zig.zon",
+        "src",
+        "README.md",
+        "LICENSE",
+        "NOTICE",
+    },
+}

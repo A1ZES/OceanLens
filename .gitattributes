@@ -1,2 +1,5 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+# zig fmt requires LF; without this, Windows checkouts get CRLF and CI's fmt check fails
+*.zig text eol=lf
+*.zon text eol=lf
