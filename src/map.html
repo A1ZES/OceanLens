@@ -11,10 +11,20 @@
   #map { flex: 1; min-height: 50%; }
   #out { margin: 0; padding: 12px 16px; max-height: 45%; overflow: auto; background: #0b1d2a; color: #e6f0f5;
          font: 13px/1.45 ui-monospace, Consolas, monospace; white-space: pre; }
+  #bar { padding: 8px 16px; background: #0b1d2a; color: #e6f0f5; border-bottom: 1px solid #23394a; }
+  #days { font: inherit; margin-left: 8px; }
 </style>
 </head>
 <body>
 <div id="map"></div>
+<label id="bar">Forecast
+  <select id="days">
+    <option value="">now only</option>
+    <option value="3">next 3 days</option>
+    <option value="7">next 7 days</option>
+    <option value="16">next 16 days</option>
+  </select>
+</label>
 <pre id="out" aria-live="polite">Click a spot on the water to see its conditions.</pre>
 <script>
   const map = L.map('map').setView([38.48, -8.89], 9); // Setúbal
@@ -22,22 +32,28 @@
     maxZoom: 18, attribution: '&copy; OpenStreetMap contributors'
   }).addTo(map);
 
-  const out = document.getElementById('out');
+  const out = document.getElementById('out'), days = document.getElementById('days');
   let marker, latest = 0;
-  map.on('click', async e => {
+  map.on('click', e => {
     const p = e.latlng.wrap(); // keep lon in -180..180 after panning past the date line
     (marker ??= L.marker(p).addTo(map)).setLatLng(p);
+    load();
+  });
+  days.onchange = () => marker && load();
+
+  async function load() {
+    const p = marker.getLatLng();
     const lat = p.lat.toFixed(4), lon = p.lng.toFixed(4), id = ++latest;
     out.textContent = `Loading ${lat}, ${lon}…`;
     let text;
     try {
-      const r = await fetch(`/report?lat=${lat}&lon=${lon}`);
+      const r = await fetch(`/report?lat=${lat}&lon=${lon}` + (days.value ? `&days=${days.value}` : ''));
       text = await r.text();
     } catch {
       text = 'Could not reach OceanLens. Is `oceanlens --serve` still running?';
     }
     if (id === latest) out.textContent = text; // ignore answers to older clicks
-  });
+  }
 </script>
 </body>
 </html>

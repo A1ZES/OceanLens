@@ -49,10 +49,10 @@ fn serveRequest(ctx: *Ctx, req: *std.http.Server.Request) !void {
     const prefix = "/report?";
     if (!std.mem.startsWith(u8, target, prefix)) return send(req, .not_found, "text/plain", "not found");
 
-    const q = coords(target[prefix.len..]);
-    var args = switch (cli.parse(&q)) {
+    var argv: [4][]const u8 = undefined;
+    var args = switch (cli.parse(queryArgs(target[prefix.len..], &argv))) {
         .run => |a| a,
-        else => return send(req, .bad_request, "text/plain", "lat and lon must be numbers in range"),
+        else => return send(req, .bad_request, "text/plain", "lat and lon must be numbers in range, days 1-16"),
     };
     args.pretty = true;
     // shortcut: one process-wide arena, never freed (a fetch that timed out may still use it); fine for a personal session, give each request its own arena if this ever runs for days
@@ -74,15 +74,21 @@ fn send(req: *std.http.Server.Request, status: std.http.Status, content_type: []
     });
 }
 
-/// "lat=1.5&lon=-2" -> {"1.5", "-2"}; missing values stay empty and fail cli.parse.
-fn coords(query: []const u8) [2][]const u8 {
-    var out: [2][]const u8 = .{ "", "" };
+/// "lat=1.5&lon=-2&days=3" -> argv for cli.parse, so the query gets the same validation
+/// as the command line. Missing lat/lon stay empty and fail it.
+fn queryArgs(query: []const u8, out: *[4][]const u8) []const []const u8 {
+    out.* = .{ "", "", "--days", "" };
+    var n: usize = 2;
     var it = std.mem.splitScalar(u8, query, '&');
     while (it.next()) |kv| {
         if (std.mem.startsWith(u8, kv, "lat=")) out[0] = kv[4..];
         if (std.mem.startsWith(u8, kv, "lon=")) out[1] = kv[4..];
+        if (std.mem.startsWith(u8, kv, "days=")) {
+            out[3] = kv[5..];
+            n = 4;
+        }
     }
-    return out;
+    return out[0..n];
 }
 
 fn openBrowser(io: Io, url: []const u8) void {
@@ -99,10 +105,13 @@ fn openBrowser(io: Io, url: []const u8) void {
     _ = child.wait(io) catch {};
 }
 
-test "coords from query string" {
-    const c = coords("lon=-8.89&x=1&lat=38.48");
-    try std.testing.expectEqualStrings("38.48", c[0]);
-    try std.testing.expectEqualStrings("-8.89", c[1]);
-    try std.testing.expect(cli.parse(&coords("lat=--serve&lon=1")) == .invalid);
-    try std.testing.expect(cli.parse(&coords("")) == .invalid);
+test "query string to arguments" {
+    var b: [4][]const u8 = undefined;
+    const r = cli.parse(queryArgs("lon=-8.89&x=1&lat=38.48", &b)).run;
+    try std.testing.expectEqual(38.48, r.lat);
+    try std.testing.expectEqual(-8.89, r.lon);
+    try std.testing.expectEqual(null, r.days);
+    try std.testing.expectEqual(7, cli.parse(queryArgs("lat=1&lon=2&days=7", &b)).run.days.?);
+    for ([_][]const u8{ "", "lat=--serve&lon=1", "lat=1&lon=2&days=17", "lat=1&lon=2&days=--serve", "lat=1&lon=2&days=" }) |q|
+        try std.testing.expect(cli.parse(queryArgs(q, &b)) == .invalid);
 }
