@@ -41,11 +41,14 @@ zig build -Doptimize=ReleaseSmall
 
 ```
 oceanlens <lat> <lon> [--pretty] [--days N]
+oceanlens [--serve]
 ```
 
 It prints JSON by default. `--pretty` prints the table above, and `--days N` adds a forecast for the next N days (up to 16).
 
 If the spot is inland or something goes wrong, it exits with an error and prints nothing to stdout.
+
+`--serve`, or no arguments at all (e.g. double-clicking the exe), opens a map in your browser instead: click a spot and its conditions show up below the map. It only listens on your own machine; stop it with Ctrl+C.
 
 ## How it works
 

@@ -15,12 +15,14 @@ pub const Args = struct {
 pub const Result = union(enum) {
     run: Args,
     help,
+    serve,
     /// Human-readable reason; the caller prints it and exits non-zero.
     invalid: []const u8,
 };
 
 pub const usage =
     \\Usage: oceanlens <lat> <lon> [--pretty] [--days N]
+    \\       oceanlens [--serve]
     \\
     \\Prints one JSON snapshot of fishing conditions for a spot:
     \\waves, swell, wind, temperatures, pressure, tide estimate, moon and solunar times.
@@ -29,6 +31,7 @@ pub const usage =
     \\  <lon>        longitude in degrees, -180 to 180 (east positive)
     \\  --pretty     human-readable table instead of JSON
     \\  --days N     add a day-by-day forecast for N days (1-16)
+    \\  --serve      open a map in the browser; click a spot to see its conditions
     \\  -h, --help   show this help
     \\
     \\Example: oceanlens 38.48 -8.89 --days 3
@@ -37,6 +40,7 @@ pub const usage =
 
 /// `argv` excludes the program name.
 pub fn parse(argv: []const []const u8) Result {
+    if (argv.len == 0) return .serve; // double-clicking the exe opens the map
     var pretty = false;
     var days: ?u8 = null;
     var positional: [2]f64 = undefined;
@@ -46,6 +50,7 @@ pub fn parse(argv: []const []const u8) Result {
     while (i < argv.len) : (i += 1) {
         const a = argv[i];
         if (eql(a, "-h") or eql(a, "--help")) return .help;
+        if (eql(a, "--serve")) return if (argv.len == 1) .serve else .{ .invalid = "--serve takes no other arguments" };
         if (eql(a, "--pretty")) {
             pretty = true;
         } else if (eql(a, "--days")) {
@@ -117,7 +122,6 @@ test "rejects out of range and malformed input" {
         &.{ "90.1", "0" },
         &.{ "0", "-180.5" },
         &.{"38.48"},
-        &.{},
         &.{ "abc", "1" },
         &.{ "nan", "1" },
         &.{ "inf", "1" },
@@ -129,6 +133,12 @@ test "rejects out of range and malformed input" {
         &.{ "1", "2", "--wat" },
     };
     for (bad) |argv| try testing.expect(parse(argv) == .invalid);
+}
+
+test "serve stands alone" {
+    try testing.expect(parse(&.{"--serve"}) == .serve);
+    try testing.expect(parse(&.{}) == .serve);
+    try testing.expect(parse(&.{ "--serve", "1", "2" }) == .invalid);
 }
 
 test "help wins" {

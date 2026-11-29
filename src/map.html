@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OceanLens</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  html, body { margin: 0; height: 100%; font: 15px system-ui, sans-serif; display: flex; flex-direction: column; }
+  #map { flex: 1; min-height: 50%; }
+  #out { margin: 0; padding: 12px 16px; max-height: 45%; overflow: auto; background: #0b1d2a; color: #e6f0f5;
+         font: 13px/1.45 ui-monospace, Consolas, monospace; white-space: pre; }
+</style>
+</head>
+<body>
+<div id="map"></div>
+<pre id="out" aria-live="polite">Click a spot on the water to see its conditions.</pre>
+<script>
+  const map = L.map('map').setView([38.48, -8.89], 9); // Setúbal
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 18, attribution: '&copy; OpenStreetMap contributors'
+  }).addTo(map);
+
+  const out = document.getElementById('out');
+  let marker, latest = 0;
+  map.on('click', async e => {
+    const p = e.latlng.wrap(); // keep lon in -180..180 after panning past the date line
+    (marker ??= L.marker(p).addTo(map)).setLatLng(p);
+    const lat = p.lat.toFixed(4), lon = p.lng.toFixed(4), id = ++latest;
+    out.textContent = `Loading ${lat}, ${lon}…`;
+    let text;
+    try {
+      const r = await fetch(`/report?lat=${lat}&lon=${lon}`);
+      text = await r.text();
+    } catch {
+      text = 'Could not reach OceanLens. Is `oceanlens --serve` still running?';
+    }
+    if (id === latest) out.textContent = text; // ignore answers to older clicks
+  });
+</script>
+</body>
+</html>
