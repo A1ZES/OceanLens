@@ -16,6 +16,7 @@ pub const Wind = struct { speed_kmh: ?f64, gusts_kmh: ?f64, direction_deg: ?f64 
 pub const TidePoint = struct { type: tide.Kind, time: []const u8, height_m: f64 };
 pub const Period = struct { start: []const u8, end: []const u8, event: []const u8 };
 pub const Solunar = struct { major: []Period, minor: []Period };
+pub const Sun = struct { rise: ?[]const u8, set: ?[]const u8 };
 pub const Moon = struct {
     phase: []const u8,
     illumination: f64,
@@ -55,6 +56,7 @@ pub const Snapshot = struct {
         next_high: ?TidePoint,
         next_low: ?TidePoint,
     },
+    sun: Sun,
     moon: Moon,
     solunar: Solunar,
 };
@@ -81,6 +83,7 @@ pub const Hour = struct {
 pub const Day = struct {
     date: []const u8,
     tide: struct { estimate: bool = true, extremes: []TidePoint },
+    sun: Sun,
     moon: Moon,
     solunar: Solunar,
     hourly: []Hour,
@@ -132,6 +135,7 @@ pub fn build(arena: Allocator, data: meteo.Data, lat: f64, lon: f64, now: i64, n
             .next_high = try tidePoint(arena, tide.next(extremes, .high, now), zone),
             .next_low = try tidePoint(arena, tide.next(extremes, .low, now), zone),
         },
+        .sun = try sunFor(arena, data.weather, today, tomorrow, zone),
         .moon = try moonFor(arena, now, today, tomorrow, lat, lon, zone),
         .solunar = try solunarFor(arena, moon.events(today, tomorrow, lat, lon), zone),
     };
@@ -173,6 +177,7 @@ pub fn build(arena: Allocator, data: meteo.Data, lat: f64, lon: f64, now: i64, n
             d.* = .{
                 .date = (try isoLocal(arena, start, zone))[0..10],
                 .tide = .{ .extremes = pts.items },
+                .sun = try sunFor(arena, data.weather, start, end, zone),
                 .moon = try moonFor(arena, noon, start, end, lat, lon, zone), // phase at local noon
                 .solunar = try solunarFor(arena, moon.events(start, end, lat, lon), zone),
                 .hourly = hours.items,
@@ -293,6 +298,15 @@ pub fn isoLocal(arena: Allocator, t: i64, zone: tz.Zone) ![]const u8 {
     });
 }
 
+/// Sunrise/sunset of the local day [start, end); both null during polar day/night.
+fn sunFor(arena: Allocator, w: meteo.Weather, start: i64, end: i64, zone: tz.Zone) !Sun {
+    for (w.daily.sunrise, w.daily.sunset) |rise, set| {
+        if (rise != set and rise >= start and rise < end)
+            return .{ .rise = try isoLocal(arena, rise, zone), .set = try isoLocal(arena, set, zone) };
+    }
+    return .{ .rise = null, .set = null };
+}
+
 fn isoOpt(arena: Allocator, t: ?i64, zone: tz.Zone) !?[]const u8 {
     return if (t) |x| try isoLocal(arena, x, zone) else null;
 }
@@ -340,7 +354,7 @@ fn fixture(a: Allocator, t0: i64, hours: usize, tz_name: []const u8, off: i32, i
             .pressure_msl = flat,
             .cloud_cover = flat,
             .precipitation = flat,
-        } },
+        }, .daily = .{ .sunrise = &.{}, .sunset = &.{} } },
         .marine = .{ .latitude = 38.46, .longitude = -8.87, .hourly = .{
             .time = times,
             .wave_height = marine_series,
@@ -375,6 +389,24 @@ test "build: DST spring-forward day in Lisbon has 23 hours and +01:00 after the 
     try testing.expectEqualStrings("2026-03-30T00:00+01:00", days[2].hourly[0].time);
     try testing.expectEqualStrings("2026-03-28T12:00+00:00", rep.snapshot.time);
     try testing.expect(rep.snapshot.tide.next_high != null and rep.snapshot.tide.next_low != null);
+}
+
+test "sunFor picks the day's pair and treats polar night as none" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const d0: i64 = 1795996800; // 2026-11-30 00:00 UTC
+    var w = (try fixture(a, d0, 48, "Europe/Lisbon", 0, false)).weather;
+    var rise = [_]i64{ d0 + 7 * 3600 + 38 * 60, d0 + 86400 + 7 * 3600 + 39 * 60 };
+    var set = [_]i64{ d0 + 17 * 3600 + 15 * 60, d0 + 86400 + 17 * 3600 + 15 * 60 };
+    w.daily = .{ .sunrise = &rise, .sunset = &set };
+    const s = try sunFor(a, w, d0 + 86400, d0 + 2 * 86400, .fixed(0));
+    try testing.expectEqualStrings("2026-12-01T07:39+00:00", s.rise.?);
+    try testing.expectEqualStrings("2026-12-01T17:15+00:00", s.set.?);
+
+    var polar = [_]i64{d0};
+    w.daily = .{ .sunrise = &polar, .sunset = &polar };
+    try testing.expectEqual(null, (try sunFor(a, w, d0, d0 + 86400, .fixed(0))).rise);
 }
 
 test "build: inland spot is an error, not a partial snapshot" {

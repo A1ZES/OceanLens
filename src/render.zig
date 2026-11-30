@@ -22,7 +22,7 @@ pub fn json(rep: Report, w: *Writer) !void {
     try w.writeByte('\n');
 }
 
-pub fn pretty(rep: Report, w: *Writer) !void {
+pub fn pretty(rep: Report, hourly: bool, w: *Writer) !void {
     const s = rep.snapshot;
     try w.print("OceanLens  {d:.4}, {d:.4}  ({s})  {s}\n\n", .{ s.location.lat, s.location.lon, s.location.timezone, s.time });
     if (s.location.marine_grid_distance_km >= 3) // e.g. inner estuary snapped to open coast
@@ -36,7 +36,8 @@ pub fn pretty(rep: Report, w: *Writer) !void {
     if (s.tide.next_high) |h| try w.print("high {s} ({d} m)   ", .{ hm(h.time), h.height_m });
     if (s.tide.next_low) |l| try w.print("low {s} ({d} m)", .{ hm(l.time), l.height_m });
     try w.writeByte('\n');
-    try w.print("  Moon      {s}, {d:.0}% lit   rise {s}  set {s}\n", .{ s.moon.phase, s.moon.illumination * 100, hm(s.moon.rise), hm(s.moon.set) });
+    try w.print("  Sun       rise {s}  set {s}\n", .{ hm(s.sun.rise), hm(s.sun.set) });
+    try w.print("  Moon      {s}, {d:.0}% lit  rise {s}  set {s}\n", .{ s.moon.phase, s.moon.illumination * 100, hm(s.moon.rise), hm(s.moon.set) });
     try w.writeAll("  Solunar   major ");
     try periods(w, s.solunar.major);
     try w.writeAll("   minor ");
@@ -64,8 +65,25 @@ pub fn pretty(rep: Report, w: *Writer) !void {
             try periods(w, d.solunar.major);
             try w.writeByte('\n');
         }
+        if (hourly) for (days) |d| try hours(w, d);
     }
     try w.writeAll("\n  * tide is an estimate from modelled sea level, not for navigation\n");
+}
+
+fn hours(w: *Writer, d: snapshot.Day) !void {
+    try w.print("\n  {s}   sun {s}-{s}\n", .{ d.date, hm(d.sun.rise), hm(d.sun.set) });
+    try w.writeAll("  Hour   Waves              Swell              Wind km/h (gust)      Air °C  hPa     Cloud  Rain  Tide* m\n");
+    for (d.hourly) |h| {
+        var b: [11][32]u8 = undefined;
+        try w.print("  {s}  {s:>5} m {s:>4} s {s:<3}  {s:>5} m {s:>4} s {s:<3}  {s:>5} ({s:>5}) {s:<3}  {s:>6}  {s:>6}  {s:>4}%  {s:>4}  {s:>6}\n", .{
+            hm(h.time),
+            num(&b[0], h.wave_height_m),   num(&b[1], h.wave_period_s),  compass(h.wave_direction_deg),
+            num(&b[2], h.swell_height_m),  num(&b[3], h.swell_period_s), compass(h.swell_direction_deg),
+            num(&b[4], h.wind_speed_kmh),  num(&b[5], h.wind_gusts_kmh), compass(h.wind_direction_deg),
+            num(&b[6], h.air_temp_c),      num(&b[7], h.pressure_hpa),   num(&b[8], h.cloud_cover_pct),
+            num(&b[9], h.precipitation_mm), num(&b[10], h.sea_level_m),
+        });
+    }
 }
 
 fn compass(deg: ?f64) []const u8 {

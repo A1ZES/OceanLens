@@ -17,14 +17,15 @@
 </head>
 <body>
 <div id="map"></div>
-<label id="bar">Forecast
+<div id="bar"><label>Forecast
   <select id="days">
     <option value="">now only</option>
     <option value="3">next 3 days</option>
     <option value="7">next 7 days</option>
     <option value="16">next 16 days</option>
-  </select>
-</label>
+  </select></label>
+  <label style="margin-left: 16px"><input type="checkbox" id="hourly"> hour by hour</label>
+</div>
 <pre id="out" aria-live="polite">Click a spot on the water to see its conditions.</pre>
 <script>
   const map = L.map('map').setView([38.48, -8.89], 9); // Setúbal
@@ -39,7 +40,8 @@
     (marker ??= L.marker(p).addTo(map)).setLatLng(p);
     load();
   });
-  days.onchange = () => marker && load();
+  const hourly = document.getElementById('hourly');
+  days.onchange = hourly.onchange = () => marker && load();
 
   async function load() {
     const p = marker.getLatLng();
@@ -47,7 +49,7 @@
     out.textContent = `Loading ${lat}, ${lon}…`;
     let text;
     try {
-      const r = await fetch(`/report?lat=${lat}&lon=${lon}` + (days.value ? `&days=${days.value}` : ''));
+      const r = await fetch(`/report?lat=${lat}&lon=${lon}` + (days.value ? `&days=${days.value}` : '') + (hourly.checked ? '&hourly=1' : ''));
       text = await r.text();
     } catch {
       text = 'Could not reach OceanLens. Is `oceanlens --serve` still running?';

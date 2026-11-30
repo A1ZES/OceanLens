@@ -12,6 +12,7 @@ OceanLens  38.4800, -8.8900  (Europe/Lisbon)  2026-11-28T22:00+00:00
   Water     17 °C     Air 13.1 °C
   Pressure  1024.6 hPa    Cloud 53 %   Rain 0 mm
   Tide*     high 05:08 (0.86 m)   low 22:47 (-1.49 m)
+  Sun       rise 07:31  set 17:14
   Moon      waning gibbous, 75% lit   rise 21:32  set 11:31
   Solunar   major 02:59-04:59, 15:28-17:28   minor 11:01-12:01, 21:02-22:02
 
@@ -40,11 +41,11 @@ zig build -Doptimize=ReleaseSmall
 ## Usage
 
 ```
-oceanlens <lat> <lon> [--pretty] [--days N]
+oceanlens <lat> <lon> [--pretty] [--days N] [--hourly]
 oceanlens [--serve]
 ```
 
-It prints JSON by default. `--pretty` prints the table above, and `--days N` adds a forecast for the next N days (up to 16).
+It prints JSON by default. `--pretty` prints the table above, and `--days N` adds a forecast for the next N days (up to 16). With `--pretty`, `--hourly` adds an hour-by-hour table for each day.
 
 If the spot is inland or something goes wrong, it exits with an error and prints nothing to stdout.
 

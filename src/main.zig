@@ -65,7 +65,7 @@ pub fn report(io: Io, arena: Allocator, env: *const std.process.Environ.Map, arg
 
     // render fully before writing so a failure never leaves partial JSON on stdout
     var buf: Io.Writer.Allocating = .init(arena);
-    if (args.pretty) try render.pretty(rep, &buf.writer) else try render.json(rep, &buf.writer);
+    if (args.pretty) try render.pretty(rep, args.hourly, &buf.writer) else try render.json(rep, &buf.writer);
     return .{ .ok = buf.written() };
 }
 

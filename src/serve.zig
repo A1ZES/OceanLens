@@ -49,7 +49,7 @@ fn serveRequest(ctx: *Ctx, req: *std.http.Server.Request) !void {
     const prefix = "/report?";
     if (!std.mem.startsWith(u8, target, prefix)) return send(req, .not_found, "text/plain", "not found");
 
-    var argv: [4][]const u8 = undefined;
+    var argv: [5][]const u8 = undefined;
     var args = switch (cli.parse(queryArgs(target[prefix.len..], &argv))) {
         .run => |a| a,
         else => return send(req, .bad_request, "text/plain", "lat and lon must be numbers in range, days 1-16"),
@@ -76,16 +76,21 @@ fn send(req: *std.http.Server.Request, status: std.http.Status, content_type: []
 
 /// "lat=1.5&lon=-2&days=3" -> argv for cli.parse, so the query gets the same validation
 /// as the command line. Missing lat/lon stay empty and fail it.
-fn queryArgs(query: []const u8, out: *[4][]const u8) []const []const u8 {
-    out.* = .{ "", "", "--days", "" };
+fn queryArgs(query: []const u8, out: *[5][]const u8) []const []const u8 {
+    out.* = .{ "", "", "", "", "" };
     var n: usize = 2;
     var it = std.mem.splitScalar(u8, query, '&');
     while (it.next()) |kv| {
         if (std.mem.startsWith(u8, kv, "lat=")) out[0] = kv[4..];
         if (std.mem.startsWith(u8, kv, "lon=")) out[1] = kv[4..];
-        if (std.mem.startsWith(u8, kv, "days=")) {
-            out[3] = kv[5..];
-            n = 4;
+        if (std.mem.startsWith(u8, kv, "days=") and n <= 3) {
+            out[n] = "--days";
+            out[n + 1] = kv[5..];
+            n += 2;
+        }
+        if (std.mem.eql(u8, kv, "hourly=1") and n <= 4) {
+            out[n] = "--hourly";
+            n += 1;
         }
     }
     return out[0..n];
@@ -106,12 +111,17 @@ fn openBrowser(io: Io, url: []const u8) void {
 }
 
 test "query string to arguments" {
-    var b: [4][]const u8 = undefined;
+    var b: [5][]const u8 = undefined;
     const r = cli.parse(queryArgs("lon=-8.89&x=1&lat=38.48", &b)).run;
     try std.testing.expectEqual(38.48, r.lat);
     try std.testing.expectEqual(-8.89, r.lon);
     try std.testing.expectEqual(null, r.days);
     try std.testing.expectEqual(7, cli.parse(queryArgs("lat=1&lon=2&days=7", &b)).run.days.?);
+    const h = cli.parse(queryArgs("hourly=1&lat=1&lon=2&days=3", &b)).run;
+    try std.testing.expect(h.hourly);
+    try std.testing.expectEqual(3, h.days.?);
+    // repeated keys can't overflow the buffer
+    _ = queryArgs("lat=1&lon=2&days=1&days=2&days=3&hourly=1&hourly=1", &b);
     for ([_][]const u8{ "", "lat=--serve&lon=1", "lat=1&lon=2&days=17", "lat=1&lon=2&days=--serve", "lat=1&lon=2&days=" }) |q|
         try std.testing.expect(cli.parse(queryArgs(q, &b)) == .invalid);
 }
