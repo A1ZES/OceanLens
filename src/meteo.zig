@@ -20,6 +20,8 @@ pub const Weather = struct {
         cloud_cover: []?f64,
         precipitation: []?f64,
     },
+    // polar day/night comes back as sunrise == sunset (local midnight)
+    daily: struct { sunrise: []i64, sunset: []i64 },
 };
 
 pub const Marine = struct {
@@ -104,7 +106,7 @@ pub fn fetch(io: Io, arena: Allocator, env: *const std.process.Environ.Map, lat:
     client.* = .{ .allocator = arena, .io = io };
     client.initDefaultProxies(arena, env) catch return .{ .failure = .{ .msg = "invalid proxy setting in HTTPS_PROXY / HTTP_PROXY / ALL_PROXY" } };
 
-    const wu = url(arena, "api.open-meteo.com", "/v1/forecast", weather_vars, lat, lon, days) catch return oom();
+    const wu = std.fmt.allocPrint(arena, "{s}&daily=sunrise,sunset", .{url(arena, "api.open-meteo.com", "/v1/forecast", weather_vars, lat, lon, days) catch return oom()}) catch return oom();
     const mu = url(arena, "marine-api.open-meteo.com", "/v1/marine", marine_vars, lat, lon, days) catch return oom();
 
     const buf = arena.alloc(Event, 3) catch return oom();

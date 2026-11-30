@@ -10,6 +10,8 @@ pub const Args = struct {
     pretty: bool = false,
     /// null = current snapshot only; N = also a per-day forecast for N days.
     days: ?u8 = null,
+    /// --pretty only: an hour-by-hour table per day (JSON always has hourly data in "days").
+    hourly: bool = false,
 };
 
 pub const Result = union(enum) {
@@ -21,7 +23,7 @@ pub const Result = union(enum) {
 };
 
 pub const usage =
-    \\Usage: oceanlens <lat> <lon> [--pretty] [--days N]
+    \\Usage: oceanlens <lat> <lon> [--pretty] [--days N] [--hourly]
     \\       oceanlens [--serve]
     \\
     \\Prints one JSON snapshot of fishing conditions for a spot:
@@ -31,6 +33,7 @@ pub const usage =
     \\  <lon>        longitude in degrees, -180 to 180 (east positive)
     \\  --pretty     human-readable table instead of JSON
     \\  --days N     add a day-by-day forecast for N days (1-16)
+    \\  --hourly     with --pretty: hour-by-hour table per day (today if no --days)
     \\  --serve      open a map in the browser; click a spot to see its conditions
     \\  -h, --help   show this help
     \\
@@ -42,6 +45,7 @@ pub const usage =
 pub fn parse(argv: []const []const u8) Result {
     if (argv.len == 0) return .serve; // double-clicking the exe opens the map
     var pretty = false;
+    var hourly = false;
     var days: ?u8 = null;
     var positional: [2]f64 = undefined;
     var n_pos: usize = 0;
@@ -53,6 +57,8 @@ pub fn parse(argv: []const []const u8) Result {
         if (eql(a, "--serve")) return if (argv.len == 1) .serve else .{ .invalid = "--serve takes no other arguments" };
         if (eql(a, "--pretty")) {
             pretty = true;
+        } else if (eql(a, "--hourly")) {
+            hourly = true;
         } else if (eql(a, "--days")) {
             i += 1;
             if (i == argv.len) return .{ .invalid = "--days needs a number (1-16)" };
@@ -76,7 +82,8 @@ pub fn parse(argv: []const []const u8) Result {
     const lon = positional[1];
     if (!(lat >= -90 and lat <= 90)) return .{ .invalid = "latitude must be between -90 and 90" };
     if (!(lon >= -180 and lon <= 180)) return .{ .invalid = "longitude must be between -180 and 180" };
-    return .{ .run = .{ .lat = lat, .lon = lon, .pretty = pretty, .days = days } };
+    if (hourly and days == null) days = 1; // hourly data lives in the per-day forecast
+    return .{ .run = .{ .lat = lat, .lon = lon, .pretty = pretty, .days = days, .hourly = hourly } };
 }
 
 fn eql(a: []const u8, b: []const u8) bool {
@@ -110,6 +117,11 @@ test "options in any position" {
     try testing.expectEqual(3, r.run.days.?);
     try testing.expectEqual(-33.9, r.run.lat);
     try testing.expectEqual(151.2, r.run.lon);
+}
+
+test "hourly implies today's forecast" {
+    try testing.expectEqual(1, parse(&.{ "1", "2", "--hourly" }).run.days.?);
+    try testing.expectEqual(5, parse(&.{ "1", "2", "--hourly", "--days", "5" }).run.days.?);
 }
 
 test "range edges are inclusive" {
