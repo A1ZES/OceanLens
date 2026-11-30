@@ -77,11 +77,20 @@ fn hours(w: *Writer, d: snapshot.Day) !void {
         var b: [11][32]u8 = undefined;
         try w.print("  {s}  {s:>5} m {s:>4} s {s:<3}  {s:>5} m {s:>4} s {s:<3}  {s:>5} ({s:>5}) {s:<3}  {s:>6}  {s:>6}  {s:>4}%  {s:>4}  {s:>6}\n", .{
             hm(h.time),
-            num(&b[0], h.wave_height_m),   num(&b[1], h.wave_period_s),  compass(h.wave_direction_deg),
-            num(&b[2], h.swell_height_m),  num(&b[3], h.swell_period_s), compass(h.swell_direction_deg),
-            num(&b[4], h.wind_speed_kmh),  num(&b[5], h.wind_gusts_kmh), compass(h.wind_direction_deg),
-            num(&b[6], h.air_temp_c),      num(&b[7], h.pressure_hpa),   num(&b[8], h.cloud_cover_pct),
-            num(&b[9], h.precipitation_mm), num(&b[10], h.sea_level_m),
+            num(&b[0], h.wave_height_m),
+            num(&b[1], h.wave_period_s),
+            compass(h.wave_direction_deg),
+            num(&b[2], h.swell_height_m),
+            num(&b[3], h.swell_period_s),
+            compass(h.swell_direction_deg),
+            num(&b[4], h.wind_speed_kmh),
+            num(&b[5], h.wind_gusts_kmh),
+            compass(h.wind_direction_deg),
+            num(&b[6], h.air_temp_c),
+            num(&b[7], h.pressure_hpa),
+            num(&b[8], h.cloud_cover_pct),
+            num(&b[9], h.precipitation_mm),
+            num(&b[10], h.sea_level_m),
         });
     }
 }
